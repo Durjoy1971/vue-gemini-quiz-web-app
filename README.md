@@ -21,6 +21,12 @@ A modern, AI-powered quiz application built with **Vue 3**, **TypeScript**, and 
 - **📝 Answer review** after completion with explanations
 - Progress tracking with score visualization
 
+### AI Quota Management
+- **Daily usage limits** with real-time tracking
+- **Quota badge** showing remaining quizzes
+- **Automatic daily reset** at midnight
+- **Firestore persistence** for cross-device sync
+
 ### Full Quiz History
 - **📊 Track all quiz attempts** with scores and dates
 - **🔍 Review past quizzes** with questions and explanations

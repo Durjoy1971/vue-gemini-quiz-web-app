@@ -1,11 +1,32 @@
 <template>
   <div class="space-y-6 sm:space-y-8">
     <!-- Welcome Section -->
-    <div class="text-center sm:text-left">
-      <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
-        Welcome back, {{ user?.displayName || 'User' }}! 👋
-      </h1>
-      <p class="mt-2 text-gray-600">Ready to test your knowledge? Choose a topic and difficulty below.</p>
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div class="text-center sm:text-left">
+        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
+          Welcome back, {{ user?.displayName || 'User' }}! 👋
+        </h1>
+        <p class="mt-2 text-gray-600">Ready to test your knowledge? Choose a topic and difficulty below.</p>
+      </div>
+      
+      <!-- Quota Badge -->
+      <div class="shrink-0">
+        <div 
+          :class="[
+            'px-4 py-2 rounded-lg flex items-center gap-2',
+            authStore.isQuotaExceeded 
+              ? 'bg-red-100 text-red-700' 
+              : 'bg-blue-100 text-blue-700'
+          ]"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <span class="font-medium">
+            {{ authStore.remainingQuota }}/{{ authStore.quota.limit }} quizzes left today
+          </span>
+        </div>
+      </div>
     </div>
 
     <!-- Quiz Configuration Card -->
@@ -114,7 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useAuthStore, useQuizStore } from '@/stores'
 import { useRouter } from 'vue-router'
 import type { User } from '@/stores'
@@ -134,9 +155,20 @@ const error = ref('')
 
 const user: User | null = authStore.user
 
+// Fetch quota on mount
+onMounted(async () => {
+  await authStore.fetchQuota()
+})
+
 async function startQuiz() {
   if (!topic.value.trim()) {
     error.value = 'Please enter a topic to start the quiz'
+    return
+  }
+  
+  // Check quota before starting
+  if (authStore.isQuotaExceeded) {
+    error.value = `Daily limit reached (${authStore.quota.limit} quizzes). Resets in ${authStore.getResetTime()}`
     return
   }
   
@@ -144,6 +176,8 @@ async function startQuiz() {
     isLoading.value = true
     error.value = ''
     await quizStore.generateNewQuiz(topic.value, mode.value, questionCount.value)
+    // Increment quota after successful generation
+    await authStore.incrementQuota()
     router.push('/quiz')
   } catch (e) {
     console.error('Failed to generate quiz:', e)

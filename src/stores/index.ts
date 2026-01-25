@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { auth, db } from '@/services/firebase'
 import { onAuthStateChanged, signInWithPopup, signOut, GoogleAuthProvider, type User as FirebaseUser } from 'firebase/auth'
-import { collection, addDoc, getDocs, query, where, type DocumentData } from 'firebase/firestore'
+import { collection, addDoc, getDocs, doc, getDoc, setDoc, query, where, type DocumentData } from 'firebase/firestore'
 import { generateQuiz } from '@/services/gemini'
 
 // ============ Types ============
@@ -42,6 +42,12 @@ interface UserAnswer {
   correctAnswer: string
   isCorrect: boolean
   timeSpent: number
+}
+
+interface UserQuota {
+  dailyQuizzes: number
+  lastReset: Date
+  limit: number
 }
 
 // ============ Auth Store ============
@@ -151,18 +157,121 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // ============ Quota Management ============
+  const DAILY_LIMIT = 5 // Free tier: 5 quizzes per day
+  const quota = ref<UserQuota>({
+    dailyQuizzes: 0,
+    lastReset: new Date(),
+    limit: DAILY_LIMIT,
+  })
+  const isQuotaLoading = ref(false)
+
+  const remainingQuota = computed(() => Math.max(0, quota.value.limit - quota.value.dailyQuizzes))
+  const isQuotaExceeded = computed(() => quota.value.dailyQuizzes >= quota.value.limit)
+
+  // Check if quota needs daily reset
+  function needsReset(lastReset: Date): boolean {
+    const now = new Date()
+    const last = new Date(lastReset)
+    return now.toDateString() !== last.toDateString()
+  }
+
+  // Fetch user's quota from Firestore
+  async function fetchQuota() {
+    if (!user.value) return
+    
+    isQuotaLoading.value = true
+    try {
+      const quotaRef = doc(db, 'userQuotas', user.value.uid)
+      const quotaDoc = await getDoc(quotaRef)
+      
+      if (quotaDoc.exists()) {
+        const data = quotaDoc.data()
+        const lastReset = data.lastReset?.toDate?.() ?? new Date(data.lastReset)
+        
+        // Reset if new day
+        if (needsReset(lastReset)) {
+          quota.value = {
+            dailyQuizzes: 0,
+            lastReset: new Date(),
+            limit: DAILY_LIMIT,
+          }
+          // Update Firestore with reset
+          await setDoc(quotaRef, {
+            dailyQuizzes: 0,
+            lastReset: new Date(),
+            limit: DAILY_LIMIT,
+          })
+        } else {
+          quota.value = {
+            dailyQuizzes: data.dailyQuizzes || 0,
+            lastReset,
+            limit: data.limit || DAILY_LIMIT,
+          }
+        }
+      } else {
+        // Create new quota document
+        quota.value = {
+          dailyQuizzes: 0,
+          lastReset: new Date(),
+          limit: DAILY_LIMIT,
+        }
+        await setDoc(quotaRef, quota.value)
+      }
+    } catch (err) {
+      console.error('Error fetching quota:', err)
+    } finally {
+      isQuotaLoading.value = false
+    }
+  }
+
+  // Increment quota after quiz generation
+  async function incrementQuota() {
+    if (!user.value) return
+    
+    try {
+      const quotaRef = doc(db, 'userQuotas', user.value.uid)
+      quota.value.dailyQuizzes++
+      await setDoc(quotaRef, {
+        dailyQuizzes: quota.value.dailyQuizzes,
+        lastReset: quota.value.lastReset,
+        limit: quota.value.limit,
+      })
+    } catch (err) {
+      console.error('Error updating quota:', err)
+    }
+  }
+
+  // Get time until quota resets (midnight)
+  function getResetTime(): string {
+    const now = new Date()
+    const tomorrow = new Date(now)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(0, 0, 0, 0)
+    
+    const diff = tomorrow.getTime() - now.getTime()
+    const hours = Math.floor(diff / (1000 * 60 * 60))
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
+    
+    return `${hours}h ${minutes}m`
+  }
+
   return {
     // State
     user,
     isAuthReady,
     isLoading,
     error,
+    quota,
+    isQuotaLoading,
 
     // Computed
     isAuthenticated,
     userDisplayName,
     userEmail,
     userPhotoURL,
+    remainingQuota,
+    isQuotaExceeded,
 
     // Actions
     initializeAuthListener,
@@ -170,6 +279,9 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     clearError,
     setUser,
+    fetchQuota,
+    incrementQuota,
+    getResetTime,
   }
 })
 
@@ -188,6 +300,7 @@ export const useQuizStore = defineStore('quiz', () => {
   const currentTopic = ref('')
   const userAnswers = ref<UserAnswer[]>([])
   const questionStartTime = ref<number>(Date.now())
+  const retakeFromId = ref<string | null>(null) // Track which quiz we're retaking
 
   // Timer state
   const timerInterval = ref<ReturnType<typeof setInterval> | null>(null)
@@ -298,6 +411,7 @@ export const useQuizStore = defineStore('quiz', () => {
     // Clear previous state
     clearQuizState()
     userAnswers.value = []
+    retakeFromId.value = null // Not a retake
     
     const questions = await generateQuiz(topic, mode, questionCount)
     currentQuiz.value = questions
@@ -357,16 +471,39 @@ export const useQuizStore = defineStore('quiz', () => {
     }
 
     try {
-      await addDoc(collection(db, 'quizHistory'), {
-        userId: auth.currentUser.uid,
-        topic: currentTopic.value || 'Unknown',
-        mode: currentMode.value || 'Easy',
-        score: score.value,
-        total: currentQuiz.value.length || 10,
-        date: new Date(),
-        questions: currentQuiz.value, // Save questions for review/retake
-        userAnswers: userAnswers.value, // Save user's answers
-      } as DocumentData)
+      // Check if this is a retake
+      if (retakeFromId.value) {
+        // Update the original quiz's retestScore with the best score
+        const originalRef = doc(db, 'quizHistory', retakeFromId.value)
+        const originalDoc = await getDoc(originalRef)
+        
+        if (originalDoc.exists()) {
+          const originalData = originalDoc.data()
+          const currentRetestScore = originalData.retestScore || 0
+          const newBestScore = Math.max(currentRetestScore, score.value)
+          
+          // Update only the retestScore field
+          await setDoc(originalRef, {
+            ...originalData,
+            retestScore: newBestScore,
+          })
+        }
+        
+        // Clear retake tracking
+        retakeFromId.value = null
+      } else {
+        // New quiz - create a new document
+        await addDoc(collection(db, 'quizHistory'), {
+          userId: auth.currentUser.uid,
+          topic: currentTopic.value || 'Unknown',
+          mode: currentMode.value || 'Easy',
+          score: score.value,
+          total: currentQuiz.value.length || 10,
+          date: new Date(),
+          questions: currentQuiz.value,
+          userAnswers: userAnswers.value,
+        } as DocumentData)
+      }
       
       // Clear saved state after successful save
       clearQuizState()
@@ -417,6 +554,7 @@ export const useQuizStore = defineStore('quiz', () => {
     currentTopic.value = historyItem.topic
     userAnswers.value = []
     questionStartTime.value = Date.now()
+    retakeFromId.value = historyItem.id || null // Track which quiz we're retaking
   }
 
   // Get specific history item for review
