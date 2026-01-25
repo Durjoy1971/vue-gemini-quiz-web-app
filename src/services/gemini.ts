@@ -4,7 +4,7 @@ const apiKey = import.meta.env.VITE_GEMINI_API_KEY as string
 
 const genAI = new GoogleGenerativeAI(apiKey)
 
-interface QuizQuestion {
+export interface QuizQuestion {
   question: string
   options: string[]
   answer: string

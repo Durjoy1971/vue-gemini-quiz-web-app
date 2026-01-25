@@ -4,9 +4,11 @@ import { auth, db } from '@/services/firebase'
 import { collection, addDoc, getDocs, query, where, type DocumentData } from 'firebase/firestore'
 import { generateQuiz } from '@/services/gemini'
 
-interface User {
-  uid: string
-  displayName: string
+export interface User {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
 }
 
 interface QuizQuestion {
