@@ -82,8 +82,8 @@
               <th class="text-left py-3 px-4 text-sm font-semibold text-gray-900">Date</th>
               <th class="text-left py-3 px-4 text-sm font-semibold text-gray-900">Topic</th>
               <th class="text-left py-3 px-4 text-sm font-semibold text-gray-900">Difficulty</th>
-              <th class="text-center py-3 px-4 text-sm font-semibold text-gray-900">Score</th>
-              <th class="text-center py-3 px-4 text-sm font-semibold text-gray-900">Best</th>
+              <th class="text-center py-3 px-4 text-sm font-semibold text-gray-900">Score (First Time)</th>
+              <th class="text-center py-3 px-4 text-sm font-semibold text-gray-900">Best Retake</th>
               <th class="text-right py-3 px-4 text-sm font-semibold text-gray-900">Actions</th>
             </tr>
           </thead>
