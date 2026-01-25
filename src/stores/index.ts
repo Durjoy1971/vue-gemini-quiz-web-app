@@ -61,14 +61,31 @@ export const useQuizStore = defineStore('quiz', () => {
   }
 
   async function saveHistory() {
-    if (!auth.currentUser) return
-    await addDoc(collection(db, 'quizHistory'), {
+    if (!auth.currentUser) {
+      console.error('Cannot save history: User not authenticated')
+      throw new Error('User not authenticated')
+    }
+    
+    console.log('Saving quiz history:', {
       userId: auth.currentUser.uid,
-      topic: currentTopic.value || 'Unknown',
-      mode: currentMode.value || 'Easy',
-      score: score.value,
-      date: new Date(),
-    } as DocumentData)
+      topic: currentTopic.value,
+      mode: currentMode.value,
+      score: score.value
+    })
+    
+    try {
+      await addDoc(collection(db, 'quizHistory'), {
+        userId: auth.currentUser.uid,
+        topic: currentTopic.value || 'Unknown',
+        mode: currentMode.value || 'Easy',
+        score: score.value,
+        date: new Date(),
+      } as DocumentData)
+      console.log('Quiz history saved successfully')
+    } catch (error) {
+      console.error('Error saving quiz history:', error)
+      throw error
+    }
   }
 
   async function loadHistory() {
