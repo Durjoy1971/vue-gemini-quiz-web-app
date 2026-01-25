@@ -49,6 +49,22 @@
           </select>
         </div>
 
+        <!-- Question Count Select -->
+        <div>
+          <label for="questionCount" class="block text-sm font-medium text-gray-700 mb-2">
+            Number of Questions
+          </label>
+          <select
+            id="questionCount"
+            v-model="questionCount"
+            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors bg-white"
+            :disabled="isLoading"
+          >
+            <option :value="5">5 Questions (5 min)</option>
+            <option :value="10">10 Questions (10 min)</option>
+          </select>
+        </div>
+
         <!-- Error Alert -->
         <Alert
           v-if="error"
@@ -112,6 +128,7 @@ const router = useRouter()
 
 const topic = ref<string>('')
 const mode = ref<string>('Easy')
+const questionCount = ref<number>(10)
 const isLoading = ref(false)
 const error = ref('')
 
@@ -126,7 +143,7 @@ async function startQuiz() {
   try {
     isLoading.value = true
     error.value = ''
-    await quizStore.generateNewQuiz(topic.value, mode.value)
+    await quizStore.generateNewQuiz(topic.value, mode.value, questionCount.value)
     router.push('/quiz')
   } catch (e) {
     console.error('Failed to generate quiz:', e)

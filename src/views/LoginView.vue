@@ -15,20 +15,19 @@
 
         <!-- Error Alert -->
         <Alert
-          v-if="error"
+          v-if="authStore.error"
           type="error"
-          :message="error"
+          :message="authStore.error"
           dismissible
-          @dismiss="error = ''"
+          @dismiss="authStore.clearError()"
           class="mb-6"
         />
 
-        <!-- Login Button -->
         <BaseButton
           @click="loginWithGoogle"
           variant="primary"
           size="lg"
-          :loading="isLoading"
+          :loading="authStore.isLoading"
           class="w-full"
           aria-label="Sign in with your Google account"
         >
@@ -63,33 +62,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { auth, googleProvider } from '@/services/firebase'
+import { computed } from 'vue'
 import { useAuthStore } from '@/stores'
-import { signInWithPopup } from 'firebase/auth'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import Alert from '@/components/ui/Alert.vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
-const isLoading = ref(false)
-const error = ref('')
+
+// Get redirect URL from query params
+const redirectUrl = computed(() => (route.query.redirect as string) || '/dashboard')
 
 async function loginWithGoogle() {
-  try {
-    isLoading.value = true
-    error.value = ''
-    const result = await signInWithPopup(auth, googleProvider)
-    if (!result.user) throw new Error('No user information found after Google sign-in.')
-    authStore.setUser(result.user)
-    router.push('/dashboard')
-  } catch (e) {
-    console.error('Error during Google login:', e)
-    error.value = e instanceof Error ? e.message : 'Failed to sign in. Please try again.'
-  } finally {
-    isLoading.value = false
+  const result = await authStore.loginWithGoogle()
+  
+  if (result.success) {
+    router.push(redirectUrl.value)
   }
+  // Error is handled in store and displayed via authStore.error
 }
 </script>
+

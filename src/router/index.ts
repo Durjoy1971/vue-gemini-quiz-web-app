@@ -1,11 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { auth } from '@/services/firebase'
+import { useAuthStore } from '@/stores'
 
 const router = createRouter({
-  history: createWebHistory("/"),
+  history: createWebHistory('/'),
   routes: [
-    { path: '/', redirect: '/login' },
-    { path: '/login', component: () => import('@/views/LoginView.vue') },
+    { 
+      path: '/', 
+      redirect: '/dashboard' 
+    },
+    { 
+      path: '/login', 
+      component: () => import('@/views/LoginView.vue'),
+      meta: { requiresGuest: true }
+    },
     {
       path: '/dashboard',
       component: () => import('@/views/DashboardView.vue'),
@@ -24,16 +31,31 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to, from, next) => {
-  if (to.matched.some((record) => record.meta.requiresAuth)) {
-    if (!auth.currentUser) {
-      next('/login')
-    } else {
-      next()
-    }
+// Navigation guard that uses store state
+router.beforeEach(async (to, _from, next) => {
+  const authStore = useAuthStore()
+
+  // Wait for auth to be ready
+  if (!authStore.isAuthReady) {
+    await authStore.initializeAuthListener()
+  }
+
+  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
+  const requiresGuest = to.matched.some((record) => record.meta.requiresGuest)
+
+  if (requiresAuth && !authStore.isAuthenticated) {
+    // Not authenticated, redirect to login with return URL
+    next({
+      path: '/login',
+      query: { redirect: to.fullPath }
+    })
+  } else if (requiresGuest && authStore.isAuthenticated) {
+    // Already logged in, redirect to dashboard
+    next('/dashboard')
   } else {
     next()
   }
 })
 
 export default router
+

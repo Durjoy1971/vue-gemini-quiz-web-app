@@ -8,10 +8,10 @@
       class="sr-only"
     >
       <span v-if="currentQuestion">
-        Question {{ quizStore.currentQuestionIndex + 1 }} of 10. {{ currentQuestion.question }}
+        Question {{ quizStore.currentQuestionIndex + 1 }} of {{ quizStore.currentQuiz.length }}. {{ currentQuestion.question }}
       </span>
       <span v-else>
-        Quiz complete. Your score is {{ quizStore.score }} out of 10.
+        Quiz complete. Your score is {{ quizStore.score }} out of {{ quizStore.currentQuiz.length }}.
       </span>
     </div>
 
@@ -30,15 +30,15 @@
         
         <!-- Progress -->
         <div class="text-sm font-medium text-gray-600">
-          Question <span class="text-blue-600 font-bold">{{ quizStore.currentQuestionIndex + 1 }}</span> of 10
+          Question <span class="text-blue-600 font-bold">{{ quizStore.currentQuestionIndex + 1 }}</span> of {{ quizStore.currentQuiz.length }}
         </div>
       </div>
       
       <!-- Progress Bar -->
-      <div class="mt-4 w-full bg-gray-200 rounded-full h-2 overflow-hidden" role="progressbar" :aria-valuenow="(quizStore.currentQuestionIndex / 10) * 100" aria-valuemin="0" aria-valuemax="100">
+      <div class="mt-4 w-full bg-gray-200 rounded-full h-2 overflow-hidden" role="progressbar" :aria-valuenow="(quizStore.currentQuestionIndex / quizStore.currentQuiz.length) * 100" aria-valuemin="0" aria-valuemax="100">
         <div
           class="bg-blue-600 h-2 rounded-full transition-all duration-300"
-          :style="{ width: `${(quizStore.currentQuestionIndex / 10) * 100}%` }"
+          :style="{ width: `${(quizStore.currentQuestionIndex / quizStore.currentQuiz.length) * 100}%` }"
         ></div>
       </div>
     </BaseCard>
@@ -85,20 +85,20 @@
     </BaseCard>
 
     <!-- Quiz Complete Screen -->
-    <BaseCard v-else class="text-center">
-      <div class="py-6">
+    <BaseCard v-else>
+      <div class="py-6 text-center">
         <div class="text-6xl mb-4">
-          {{ quizStore.score >= 7 ? '🎉' : quizStore.score >= 5 ? '👍' : '📚' }}
+          {{ quizStore.score >= quizStore.currentQuiz.length * 0.7 ? '🎉' : quizStore.score >= quizStore.currentQuiz.length * 0.5 ? '👍' : '📚' }}
         </div>
         <h2 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Quiz Complete!</h2>
         <p class="text-lg text-gray-600 mb-6">
-          You scored <span class="font-bold text-blue-600">{{ quizStore.score }}</span> out of 10
+          You scored <span class="font-bold text-blue-600">{{ quizStore.score }}</span> out of {{ quizStore.currentQuiz.length }}
         </p>
         
         <!-- Score visual -->
         <div class="flex justify-center gap-1 mb-6">
           <span
-            v-for="i in 10"
+            v-for="i in quizStore.currentQuiz.length"
             :key="i"
             :class="[
               'w-4 h-4 rounded-full',
@@ -117,15 +117,68 @@
           class="mb-6"
         />
         
-        <BaseButton
-          @click="saveAndBack"
-          variant="primary"
-          size="lg"
-          :loading="isSaving"
-          aria-label="Save results and return to dashboard"
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row gap-3 justify-center mb-6">
+          <BaseButton
+            @click="saveAndBack"
+            variant="primary"
+            size="lg"
+            :loading="isSaving"
+            aria-label="Save results and return to dashboard"
+          >
+            Save & Back to Dashboard
+          </BaseButton>
+          <BaseButton
+            @click="showReview = !showReview"
+            variant="secondary"
+            size="lg"
+          >
+            {{ showReview ? 'Hide Review' : '📝 Review Answers' }}
+          </BaseButton>
+        </div>
+      </div>
+      
+      <!-- Answer Review Section -->
+      <div v-if="showReview" class="border-t pt-6 space-y-4">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Answer Review</h3>
+        
+        <div
+          v-for="(review, index) in answerReview"
+          :key="index"
+          class="p-4 rounded-lg border"
+          :class="review.isCorrect ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'"
         >
-          Save & Back to Dashboard
-        </BaseButton>
+          <div class="flex items-start gap-3">
+            <span
+              class="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold"
+              :class="review.isCorrect ? 'bg-green-500' : 'bg-red-500'"
+            >
+              {{ review.isCorrect ? '✓' : '✗' }}
+            </span>
+            
+            <div class="flex-1 min-w-0">
+              <h4 class="font-medium text-gray-900 mb-2">
+                <span class="text-gray-500">Q{{ index + 1 }}.</span>
+                {{ review.question }}
+              </h4>
+              
+              <div class="space-y-1 text-sm mb-3">
+                <p v-if="!review.isCorrect" class="text-red-600">
+                  <span class="font-medium">Your answer:</span>
+                  {{ review.userAnswer }}. {{ getOptionText(review.options, review.userAnswer) }}
+                </p>
+                <p class="text-green-600">
+                  <span class="font-medium">Correct answer:</span>
+                  {{ review.correctAnswer }}. {{ getOptionText(review.options, review.correctAnswer) }}
+                </p>
+              </div>
+              
+              <div class="p-3 bg-white rounded border text-sm text-gray-600">
+                <span class="font-medium">Explanation:</span> {{ review.explanation }}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </BaseCard>
   </div>
@@ -142,14 +195,24 @@ import Alert from '@/components/ui/Alert.vue'
 
 const quizStore = useQuizStore()
 const router = useRouter()
-const interval = ref<number | null>(null)
 const isSaving = ref(false)
 const saveError = ref('')
 const selectedAnswer = ref('')
+const showReview = ref(false)
 
 const currentQuestion = computed<QuizQuestion | undefined>(
   () => quizStore.currentQuiz[quizStore.currentQuestionIndex],
 )
+
+// Get answer review data from store
+const answerReview = computed(() => quizStore.getAnswerReview())
+
+// Helper to extract option text from "A: option text" format
+function getOptionText(options: string[], letter: string | undefined): string {
+  if (!letter) return ''
+  const option = options.find(opt => opt.startsWith(letter + ':'))
+  return option ? option.substring(3).trim() : ''
+}
 
 // Keyboard navigation handler
 function handleKeyPress(event: KeyboardEvent) {
@@ -172,18 +235,16 @@ function handleKeyPress(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  // Start timer
-  interval.value = setInterval(() => {
-    if (quizStore.timer > 0) quizStore.timer--
-    else endQuiz()
-  }, 1000)
+  // Use store's timer management
+  quizStore.startTimer()
   
   // Add keyboard listener
   window.addEventListener('keydown', handleKeyPress)
 })
 
 onUnmounted(() => {
-  if (interval.value) clearInterval(interval.value)
+  // Use store's timer management
+  quizStore.stopTimer()
   window.removeEventListener('keydown', handleKeyPress)
 })
 
@@ -197,12 +258,15 @@ function selectAnswer(selected: string) {
     const correct = currentQuestion.value!.answer
     quizStore.answerQuestion(selected, correct)
     selectedAnswer.value = ''
-    if (quizStore.currentQuestionIndex >= 10) endQuiz()
+    // Check if quiz is complete (use actual quiz length, not hardcoded 10)
+    if (quizStore.currentQuestionIndex >= quizStore.currentQuiz.length) {
+      quizStore.stopTimer()
+    }
   }, 200)
 }
 
 function endQuiz() {
-  if (interval.value) clearInterval(interval.value)
+  quizStore.stopTimer()
 }
 
 async function saveAndBack() {
