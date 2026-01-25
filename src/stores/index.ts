@@ -5,10 +5,10 @@ import { collection, addDoc, getDocs, query, where, type DocumentData } from 'fi
 import { generateQuiz } from '@/services/gemini'
 
 export interface User {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
+  uid: string
+  email: string | null
+  displayName: string | null
+  photoURL: string | null
 }
 
 interface QuizQuestion {
@@ -65,14 +65,14 @@ export const useQuizStore = defineStore('quiz', () => {
       console.error('Cannot save history: User not authenticated')
       throw new Error('User not authenticated')
     }
-    
+
     console.log('Saving quiz history:', {
       userId: auth.currentUser.uid,
       topic: currentTopic.value,
       mode: currentMode.value,
-      score: score.value
+      score: score.value,
     })
-    
+
     try {
       await addDoc(collection(db, 'quizHistory'), {
         userId: auth.currentUser.uid,
