@@ -99,10 +99,4 @@ The app features a clean, modern UI with:
 - Real-time score visualization
 - Responsive design for all screen sizes
 
-## 📄 License
-
-MIT License - Feel free to use this project as a reference or starting point for your own applications.
-
----
-
 **Built with ❤️ using Vue 3, TypeScript, and AI**
